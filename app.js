@@ -291,7 +291,7 @@ function viewGo() {
   if (needBackup()) body.append(h('div', { class: 'note warn' }, D.meta.backupAt ? `마지막 백업이 ${daysAgo(D.meta.backupAt)}일 전이야.` : '아직 한 번도 백업하지 않았어.', btn('백업하러 가기', () => { ui.tab = 'set'; draw(); scrollTo(0, 0); }, 'wide')));
   if (!live) body.append(h('div', { class: 'note warn' }, `지금 ${D.days[dr.key].name} 기록 중이라 이 표는 보기만 할 수 있어.`, btn(`${D.days[dr.key].name}로 돌아가기`, () => { ui.day = null; openNext(dr.key); draw(); }, 'wide')));
   if (dr && live && dr.date !== ymd()) body.append(h('div', { class: 'note warn' }, `${md(dr.date)}에 시작한 기록이 끝나지 않았어. 그대로 끝내면 ${md(dr.date)} 기록으로 저장돼.`));
-  if (D.undo && !dr) body.append(h('div', { class: 'note' }, `방금 끝낸 ${D.days[D.undo.key].name} 기록이 저장됐어.`, btn('기록 공유하기', () => shareSheet(D.sessions.find(s => s.id === D.undo.id)), 'primary wide'), btn('끝내기 취소하고 고치기', undoFinish, 'wide')));
+  if (D.undo && !dr) body.append(h('div', { class: 'note' }, `방금 끝낸 ${D.days[D.undo.key].name} 기록이 저장됐어.`, btn('이 날 평가받기', () => evalSheet(D.sessions.find(s => s.id === D.undo.id)), 'primary wide'), btn('기록 공유하기', () => shareSheet(D.sessions.find(s => s.id === D.undo.id)), 'wide'), btn('끝내기 취소하고 고치기', undoFinish, 'wide')));
   body.append(h('div', { class: 'goalbox' }, h('b', null, '모든 세트'), '에서 ', h('b', null, '남길 개수를 지키고'), ' ', h('b', null, '범위의 큰 숫자를 넘기면'), ' 다음에 무게를 올려. 노란색은 더 늘려야 하는 세트야.'));
   body.append(...day.rows.map((r, i) => card(key, r, i, live, now?.id)));
   if (live && dr) {
@@ -370,6 +370,7 @@ async function saveSession(list) {
   while (D.sessions.some(s => s.id === id)) id += '+';
   const s = {
     id, date: dr.date, key: dr.key, label: day.name, cond: list.some(x => x.other) ? '다른 순서로 한 종목: ' + list.filter(x => x.other).map(x => x.row.name).join(', ') : '', memo: dr.memo,
+    table: dr.seq.map(i => C.planText(byId[i].row)),
     skipped: day.rows.filter(r => !item(r.id)?.sets.length).map(r => ({ name: r.name, reason: item(r.id)?.skip || '' })),
     items: dr.seq.map(i => { const x = byId[i]; return { ex: x.row.ex, name: x.row.name, memo: x.it.memo, sets: x.it.sets, ...(x.row.timed ? { timed: true } : {}), ...(x.row !== x.base ? { subFor: x.base.name } : {}), ...(x.ch?.up ? { raised: num(x.ch.w) } : {}) }; }),
   };
@@ -413,7 +414,35 @@ function viewLog() {
     s.items.map(e => h('p', { class: 'sm' }, h('strong', null, e.name), ` ${C.fmtDone(e.sets, e.timed)}`, e.subFor ? ` · ${e.subFor} 대신` : '', e.raised ? ` · 다음 ${e.raised}kg` : '', e.memo ? h('span', { class: 'mut' }, ` · ${e.memo}`) : null)),
     s.skipped?.length ? h('p', { class: 'sm mut' }, '안 함: ' + s.skipped.map(k => k.name + (k.reason ? ` (${k.reason})` : '')).join(', ')) : null,
     s.memo ? h('p', { class: 'sm mut' }, '메모: ' + s.memo) : null,
+    btn('이 날 평가받기', () => evalSheet(s), 'primary wide'),
     btn('이 날 기록 공유하기', () => shareSheet(s), 'wide'))));
+}
+
+/** 그날 보고 운동한 표. 방금 끝낸 날은 끝내기 취소용으로 남겨 둔 표에서 찾는다. */
+function tableOf(s) {
+  if (s.table) return s.table;
+  if (D.undo?.id !== s.id) return [];
+  const { rows, subs } = D.undo.before, names = s.items.map(e => e.name);
+  return [...rows, ...subs].filter(r => names.includes(r.name)).map(C.planText);
+}
+function evalSheet(s) {
+  let view = C.VIEWS[D.meta.view] ? D.meta.view : 'choice';
+  const at = D.sessions.indexOf(s), prev = D.sessions.slice(0, at).findLast(x => x.key === s.key);
+  const feel = h('textarea', { placeholder: '예: 자리가 없어서 순서를 바꿨어', oninput: () => { pre.textContent = text(); } });
+  const text = () => C.evalText({ session: s, prev, table: tableOf(s), view, feel: feel.value, criteria: D.criteria });
+  const pre = h('pre', null, text());
+  const pick = Object.entries(C.VIEWS).map(([k, v]) => btn([h('strong', null, v.name), h('small', null, v.hint)], () => {
+    view = D.meta.view = k; commit(); pre.textContent = text();
+    pick.forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k));
+  }, 'view', { 'data-k': k, 'aria-pressed': String(k === view) }));
+  sheet(`${md(s.date)} ${s.label} 평가받기`, h('p', null, '어떤 눈으로 봐 줄까?'), pick,
+    h('label', null, '오늘 느낌이나 이유 (안 적어도 돼)', feel),
+    btn('Claude 앱으로 보내기', async () => {
+      if (!navigator.share) return copyText(text());
+      try { await navigator.share({ text: text() }); closeSheet(); } catch (e) { if (e.name !== 'AbortError') copyText(text()); }
+    }, 'primary wide'),
+    btn('글 복사하기', () => copyText(text()), 'wide'),
+    h('details', null, h('summary', null, '보낼 글 보기'), pre));
 }
 
 /* ---------- 묻기 화면 ---------- */

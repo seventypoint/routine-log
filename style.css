@@ -88,4 +88,8 @@ dialog h2{margin-top:0}
 .choice button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:700}
 .kg{display:flex;align-items:center;gap:8px;margin-top:8px}
 .kg input{width:120px;text-align:center;font-size:22px;font-weight:700;min-height:48px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+button.view{width:100%;text-align:left;padding:10px 14px}
+button.view small{display:block;color:var(--mut);font-size:14px}
+button.view[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:-1px}
+.card>button.wide{margin-top:10px}
 pre{white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.5;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:0;max-height:40vh;overflow:auto}

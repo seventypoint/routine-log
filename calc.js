@@ -135,6 +135,36 @@ export function recordText(s, memo = true) {
   return out.join('\n');
 }
 
+/** 평가의 관점. 기록이 오르내린 것 말고 무엇을 볼지 정한다. */
+export const VIEWS = {
+  choice: { name: '내 선택 읽기', hint: '왜 그렇게 했는지, 오늘 내린 결정을 읽어 줘.',
+    ask: '오늘 내가 한 선택을 읽어줘. 순서, 무게, 대체 종목, 더 하거나 일찍 멈춘 세트, 건너뛴 종목에서 뜻있는 선택 두세 개를 골라, 그때 내가 무엇을 중요하게 여긴 것 같은지 말해줘. 짐작은 짐작이라고 밝히고, 마지막에 내 생각을 묻는 질문 하나를 해줘.' },
+  body: { name: '몸의 신호', hint: '몸이 어디서 지치고 어디서 버텼는지 봐 줘.',
+    ask: '오늘 몸이 보낸 신호를 읽어줘. 남긴 개수와 메모를 보고 힘이 남은 곳, 먼저 지친 곳, 앞 종목이 뒤 종목에 영향을 준 것 같은 곳을 말해줘. 병을 진단하지 말고, 기록만으로 알 수 없는 느낌은 나에게 두 가지만 물어봐줘.' },
+  story: { name: '하루 이야기', hint: '점수 없이 오늘 운동을 짧은 이야기로 적어 줘.',
+    ask: '오늘 운동을 시작, 중간, 끝이 있는 짧은 이야기로 적어줘. 열 문장을 넘기지 말고, 점수를 매기거나 과장해서 칭찬하지 마. 나중에 다시 읽었을 때 이날이 떠오르게, 기록에 있는 장면만 써줘.' },
+  next: { name: '다음 한 가지', hint: '돌아보기는 짧게, 다음에 해 볼 것 하나만 골라 줘.',
+    ask: '다음에 이 운동을 할 때 해볼 것 딱 하나만 골라줘. 무엇을, 어느 종목 몇 번째 세트에서, 어떻게 할지 바로 해볼 수 있게 말하고, 그것을 고른 이유를 두 문장으로 설명해줘.' },
+};
+
+/** 하루를 평가받는 글. table은 그날 보고 운동한 표의 줄들(없으면 빈 배열), prev는 지난번 같은 날 */
+export function evalText({ session, prev, table, view, feel, criteria }) {
+  const out = ['[부탁]', VIEWS[view].ask, '',
+    '지킬 것',
+    '- 무게나 개수가 지난번보다 올랐는지 내렸는지를 결론이나 칭찬의 이유로 삼지 마.',
+    '- 기록에 없는 일은 지어내지 마. 통증이나 저림이 적혀 있으면 그것부터 말해줘.',
+    '- 판정 기준대로 한 것은 결과와 상관없이 잘못으로 보지 마.', ''];
+  if (feel?.trim()) out.push('[오늘 느낌]', feel.trim(), '');
+  out.push('[오늘 기록]', recordText(session));
+  if (session.cond) out.push(`참고: ${session.cond}`);
+  out.push('', '[그날 보고 운동한 표]', ...(table.length ? table.map(t => '- ' + t) : ['(이 날은 표가 저장되지 않았음)']));
+  if (prev) out.push('', '[지난번 같은 날. 앞뒤 사정을 아는 데만 써줘]', recordText(prev));
+  out.push('', '[판정 기준]', ...criteria.items.map((x, i) => `${i + 1}. ${x}`), ...criteria.rules.map(x => `- ${x}`));
+  return out.join('\n');
+}
+/** 표의 한 줄을 글로 */
+export const planText = row => `${row.name}: ${fmtW(row)}, 범위 ${fmtRange(row)}, 예상 ${fmtSets(row)}`;
+
 /** Claude에게 넘길 글 */
 export function askText({ question, sessions, rows, criteria }) {
   const out = ['[질문]', question.trim() || '(질문을 적지 않음)', '',
