@@ -1,6 +1,7 @@
 // 화면. 계산은 calc.js, 저장은 store.js가 한다. 개인 기록은 여기에 넣지 않는다.
 import * as C from './calc.js';
 import * as store from './store.js';
+import * as timer from './timer.js';
 
 const $ = id => document.getElementById(id);
 const clone = x => JSON.parse(JSON.stringify(x));
@@ -117,6 +118,12 @@ async function saveSet(q) {
   } else it.sets[i] = { w: row.timed ? null : w, r, q: row.timed ? null : q };
   const hadId = id;
   openNext(key, id);
+  // 새 세트를 저장했고 할 세트가 남았으면 표에 적힌 만큼 쉰다.
+  if (isNew) {
+    const sec = ui.open && C.restSeconds(row.rest);
+    D.draft.rest = sec ? { end: Date.now() + sec * 1000, total: sec } : null;
+    timer.wakeSound();
+  }
   const p = commit();
   draw();
   if (ui.open && ui.open.id !== hadId) $('c-' + ui.open.id)?.scrollIntoView({ block: 'start' });
@@ -303,7 +310,7 @@ const dayKeys = () => D.types.flatMap(t => [t + 'A', t + 'B']);
 function finish() {
   const key = D.draft.key;
   const left = D.days[key].rows.filter(r => !isDone(key, r));
-  const go = () => { ui.result = { choice: {} }; ui.open = null; draw(); scrollTo(0, 0); };
+  const go = () => { ui.result = { choice: {} }; ui.open = null; D.draft.rest = null; commit(); draw(); scrollTo(0, 0); };
   if (!left.length) return go();
   sheet('아직 남은 종목이 있어', h('ul', null, left.map(r => h('li', null, `${r.name}: ${item(r.id)?.sets.length ? `${item(r.id).sets.length}/${real(key, r).sets.length}세트` : '안 함'}`))),
     btn('이대로 끝내기', () => { closeSheet(); go(); }, 'primary wide'));
@@ -486,6 +493,12 @@ function viewSet() {
       if (!b) return toast('되돌릴 내용이 없어.');
       confirmSheet('되살리기 직전으로 돌아갈까?', `기록 ${b.sessions.length}개였을 때로 돌아가.`, '돌아가기', async () => { const cur = D; b.rev = cur.rev; D = b; ui.day = ui.open = ui.result = null; await commit({ also: { before: cur } }); draw(); });
     }, 'wide')),
+  h('h2', null, '쉬는 시간 타이머'), h('div', { class: 'stack' },
+    h('p', { class: 'sm mut' }, '세트를 저장하면 표에 적힌 휴식 시간만큼 저절로 시작돼. 시간을 바꾸려면 아래 표 고치기에서 휴식을 고쳐 줘.'),
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !m.mute, onchange: e => { m.mute = !e.target.checked; commit(); } }), '끝나면 소리도 내기 (진동은 항상)'),
+    !('Notification' in window) ? null : Notification.permission === 'granted' ? h('p', { class: 'sm' }, '다른 앱을 볼 때도 알림을 보내게 켜져 있어.')
+      : Notification.permission === 'denied' ? h('p', { class: 'sm' }, '알림이 막혀 있어. 폰 설정의 앱 알림에서 켤 수 있어.')
+        : btn('다른 앱을 볼 때도 알림 받기', async () => { await Notification.requestPermission(); draw(); }, 'wide')),
   h('h2', null, '저장 보호'), h('div', { class: 'stack' },
     h('p', null, prot ? '켜져 있어. 폰 공간이 부족해도 크롬이 기록을 알아서 지우지 않아.' : '아직 꺼져 있어. 홈 화면에 앱을 추가한 뒤 다시 요청해 줘.'),
     prot ? null : btn('저장 보호 요청하기', async () => { prot = await store.protect().catch(() => false); draw(); toast(prot ? '저장 보호가 켜졌어.' : '크롬이 아직 허락하지 않았어. 홈 화면에 추가하고 며칠 쓴 뒤 다시 눌러 줘.'); }, 'wide'),
@@ -500,6 +513,7 @@ function viewSet() {
 
 /* ---------- 그리기 ---------- */
 function draw() {
+  timer.show(D?.draft?.rest ?? null);
   const nav = $('nav'), main = $('main');
   if (!D) {
     nav.hidden = true;
@@ -513,6 +527,11 @@ function draw() {
 }
 
 /* ---------- 시작 ---------- */
+timer.setup({
+  mute: () => D?.meta.mute,
+  more: () => { const r = D.draft?.rest; if (!r) return; D.draft.rest = { end: r.end + 30000, total: r.total + 30 }; commit(); timer.show(D.draft.rest); },
+  stop: () => { if (D.draft) D.draft.rest = null; commit(); timer.show(null); },
+});
 $('sheet').addEventListener('click', e => { if (e.target === $('sheet')) closeSheet(); });
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || !D) return;

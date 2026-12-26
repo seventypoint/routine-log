@@ -105,6 +105,12 @@ export function applyRecord(row, sets, other = false, raiseTo = null) {
   return r;
 }
 
+/** '2분', '1분 30초', '좌우 연달아, 60초' → 초. 시간이 없으면 null */
+export function restSeconds(text) {
+  const m = /(\d+)\s*분/.exec(text || ''), s = /(\d+)\s*초/.exec(text || '');
+  return (m ? m[1] * 60 : 0) + (s ? +s[1] : 0) || null;
+}
+
 /* ---------- 글로 바꾸기 ---------- */
 export const fmtW = row => row.w == null ? (row.wText || '무게 정하기') : `${row.pre || ''}${row.w}kg${row.post || ''}`;
 export const fmtSets = row => row.timed
