@@ -291,7 +291,7 @@ function viewGo() {
   if (needBackup()) body.append(h('div', { class: 'note warn' }, D.meta.backupAt ? `마지막 백업이 ${daysAgo(D.meta.backupAt)}일 전이야.` : '아직 한 번도 백업하지 않았어.', btn('백업하러 가기', () => { ui.tab = 'set'; draw(); scrollTo(0, 0); }, 'wide')));
   if (!live) body.append(h('div', { class: 'note warn' }, `지금 ${D.days[dr.key].name} 기록 중이라 이 표는 보기만 할 수 있어.`, btn(`${D.days[dr.key].name}로 돌아가기`, () => { ui.day = null; openNext(dr.key); draw(); }, 'wide')));
   if (dr && live && dr.date !== ymd()) body.append(h('div', { class: 'note warn' }, `${md(dr.date)}에 시작한 기록이 끝나지 않았어. 그대로 끝내면 ${md(dr.date)} 기록으로 저장돼.`));
-  if (D.undo && !dr) body.append(h('div', { class: 'note' }, `방금 끝낸 ${D.days[D.undo.key].name} 기록이 저장됐어.`, btn('끝내기 취소하고 고치기', undoFinish, 'wide')));
+  if (D.undo && !dr) body.append(h('div', { class: 'note' }, `방금 끝낸 ${D.days[D.undo.key].name} 기록이 저장됐어.`, btn('기록 공유하기', () => shareSheet(D.sessions.find(s => s.id === D.undo.id)), 'primary wide'), btn('끝내기 취소하고 고치기', undoFinish, 'wide')));
   body.append(h('div', { class: 'goalbox' }, h('b', null, '모든 세트'), '에서 ', h('b', null, '남길 개수를 지키고'), ' ', h('b', null, '범위의 큰 숫자를 넘기면'), ' 다음에 무게를 올려. 노란색은 더 늘려야 하는 세트야.'));
   body.append(...day.rows.map((r, i) => card(key, r, i, live, now?.id)));
   if (live && dr) {
@@ -391,13 +391,29 @@ function undoFinish() {
 }
 
 /* ---------- 기록 화면 ---------- */
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); toast('복사했어. 원하는 곳에 붙여넣으면 돼.'); }
+  catch { toast('복사하지 못했어. 글을 길게 눌러 복사해 줘.'); }
+}
+function shareSheet(s) {
+  let memo = true;
+  const hasMemo = !!s.memo || s.items.some(e => e.memo) || s.skipped?.some(k => k.reason);
+  const pre = h('pre', null, C.recordText(s, memo));
+  sheet(`${md(s.date)} ${s.label} 공유하기`, pre,
+    hasMemo ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: true, onchange: e => { memo = e.target.checked; pre.textContent = C.recordText(s, memo); } }), '메모와 건너뛴 이유도 넣기') : null,
+    navigator.share ? btn('공유하기', async () => {
+      try { await navigator.share({ text: C.recordText(s, memo) }); closeSheet(); } catch (e) { if (e.name !== 'AbortError') copyText(C.recordText(s, memo)); }
+    }, 'primary wide') : null,
+    btn('글 복사하기', () => copyText(C.recordText(s, memo)), 'wide'));
+}
 function viewLog() {
   return h('div', { class: 'pad' }, h('h2', null, `운동 기록 ${D.sessions.length}개`), D.sessions.toReversed().map((s, i) => h('details', { class: 'card', open: i === 0 },
     h('summary', null, `${md(s.date)} ${s.label}`),
     s.cond ? h('p', { class: 'sm mut' }, s.cond) : null,
     s.items.map(e => h('p', { class: 'sm' }, h('strong', null, e.name), ` ${C.fmtDone(e.sets, e.timed)}`, e.subFor ? ` · ${e.subFor} 대신` : '', e.raised ? ` · 다음 ${e.raised}kg` : '', e.memo ? h('span', { class: 'mut' }, ` · ${e.memo}`) : null)),
     s.skipped?.length ? h('p', { class: 'sm mut' }, '안 함: ' + s.skipped.map(k => k.name + (k.reason ? ` (${k.reason})` : '')).join(', ')) : null,
-    s.memo ? h('p', { class: 'sm mut' }, '메모: ' + s.memo) : null)));
+    s.memo ? h('p', { class: 'sm mut' }, '메모: ' + s.memo) : null,
+    btn('이 날 기록 공유하기', () => shareSheet(s), 'wide'))));
 }
 
 /* ---------- 묻기 화면 ---------- */

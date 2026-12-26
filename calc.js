@@ -125,6 +125,16 @@ export function fmtDone(sets, timed) {
     : sets.map(s => `${s.w}kg ${each(s)}`).join(' · ');
 }
 
+/** 하루 기록만 담은 글. 다음 표와 다음 무게는 넣지 않는다. */
+export function recordText(s, memo = true) {
+  const note = t => memo && t ? ` / 메모: ${t}` : '';
+  const out = [`${s.date} ${s.label} 운동 기록`, '괄호 안은 남긴 개수, 번호는 한 순서', ''];
+  s.items.forEach((e, i) => out.push(`${i + 1}. ${e.name}: ${fmtDone(e.sets, e.timed)}${e.subFor ? ` (${e.subFor} 대신)` : ''}${note(e.memo)}`));
+  if (s.skipped?.length) out.push('', '안 한 종목: ' + s.skipped.map(k => k.name + (memo && k.reason ? ` (${k.reason})` : '')).join(', '));
+  if (memo && s.memo) out.push('', `그날 메모: ${s.memo}`);
+  return out.join('\n');
+}
+
 /** Claude에게 넘길 글 */
 export function askText({ question, sessions, rows, criteria }) {
   const out = ['[질문]', question.trim() || '(질문을 적지 않음)', '',

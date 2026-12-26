@@ -1,5 +1,5 @@
 // 앱 파일을 폰에 저장해 두고 인터넷 없이 연다. 파일을 고치면 VERSION을 올린다.
-const VERSION = 'routine-log-3';
+const VERSION = 'routine-log-4';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'calc.js', 'store.js', 'timer.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
